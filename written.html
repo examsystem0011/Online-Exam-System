@@ -193,6 +193,13 @@ async function submitSheets() {
   const e = S.exam;
   try {
     if (!S.subId) S.subId = crypto.randomUUID();
+    const rows = [];
+    for (let i = 0; i < S.files.length; i++) {
+      const path = `${e.id}/${S.subId}/${i + 1}.jpg`;
+      const { error } = await sb.storage.from('answer-sheets').upload(path, S.files[i].blob, { contentType: 'image/jpeg' });
+      if (error && !/already exists|duplicate/i.test(error.message || '')) throw error;
+      rows.push({ submission_id: S.subId, page_no: i + 1, path });
+    }
     if (!S.subInserted) {
       const { error } = await sb.from('submissions').insert({ id: S.subId, exam_id: e.id, student_name: S.name, student_phone: S.phone });
       if (error) {
@@ -200,13 +207,6 @@ async function submitSheets() {
         throw error;
       }
       S.subInserted = true;
-    }
-    const rows = [];
-    for (let i = 0; i < S.files.length; i++) {
-      const path = `${e.id}/${S.subId}/${i + 1}.jpg`;
-      const { error } = await sb.storage.from('answer-sheets').upload(path, S.files[i].blob, { contentType: 'image/jpeg', upsert: true });
-      if (error) throw error;
-      rows.push({ submission_id: S.subId, page_no: i + 1, path });
     }
     const { error: pe } = await sb.from('submission_pages').insert(rows);
     if (pe) throw pe;
