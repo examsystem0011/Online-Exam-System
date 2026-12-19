@@ -51,6 +51,17 @@ th{color:var(--dark);font-size:12px}
 .tbl{overflow-x:auto}
 .back{background:none;color:var(--primary);padding:0;margin-bottom:12px;box-shadow:none}
 .empty{text-align:center;color:var(--muted);padding:30px 10px}
+.gwrap{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;align-items:start}
+@media(max-width:820px){.gwrap{grid-template-columns:1fr}}
+.gleft{position:sticky;top:8px}
+.gimg{max-height:78vh;overflow:auto;background:#fff;border:1px solid var(--border);border-radius:12px}
+.gimg img{display:block;max-width:none}
+.gq{cursor:pointer;padding:14px}.gq.sel{border:3px solid var(--primary)}
+.gq input{margin:8px 0 0;padding:8px 10px;font-size:14px}
+.mk{font-weight:800;color:var(--primary);font-size:20px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.pad button{font-size:24px;padding:14px}
+.chip{padding:6px 12px;font-size:13px;border-radius:20px}
 </style>
 </head>
 <body>
@@ -95,6 +106,7 @@ async function loadTeacher() {
 function render() {
   clearInterval(S.tick);
   $('#app').innerHTML = S.tab === 'teacher' ? teacherHtml() : studentHtml();
+  $('.wrap').style.maxWidth = (S.tab === 'teacher' && S.tview === 'grade') ? '1200px' : '720px';
   if (S.tab === 'student' && (S.view === 'exam' || S.view === 'upload')) { S.tick = setInterval(tick, 1000); tick(); }
 }
 
@@ -245,6 +257,7 @@ function teacherHtml() {
     <button class="${S.tview === 'new' ? '' : 'sec'}" onclick="S.tview='new';S.msg='';render()">নতুন পরীক্ষা</button></div>
     <button class="sec" onclick="logout()">লগআউট</button></div>`;
   if (S.tview === 'new') return nav + newHtml();
+  if (S.tview === 'grade') return nav + gradeHtml();
   if (S.tview === 'detail') return nav + detailHtml();
   if (!S.exams.length) return nav + '<div class="card empty">এখনো কোনো রিটেন পরীক্ষা নেই।</div>';
   return nav + S.exams.map(e => `<div class="card item"><div><div class="n">${esc(e.title)}</div>
@@ -296,14 +309,18 @@ async function openExam(id) {
   const [q, s] = await Promise.all([
     sb.from('written_questions').select('*').eq('exam_id', id).order('created_at'),
     sb.from('submissions').select('*, submission_pages(count)').eq('exam_id', id).order('submitted_at')]);
-  S.qs = q.data || []; S.subs = s.data || []; render();
+  S.qs = q.data || []; S.subs = s.data || []; S.tot = {};
+  if (S.qs.length) { const { data: mk } = await sb.from('marks').select('submission_id,marks').in('question_id', S.qs.map(x => x.id)); (mk || []).forEach(m => S.tot[m.submission_id] = (S.tot[m.submission_id] || 0) + Number(m.marks)); }
+  render();
 }
 function detailHtml() {
   const e = S.texam, eq = S.eq || {}, sum = S.qs.reduce((a, q) => a + Number(q.max_marks), 0);
   const qs = S.qs.map(q => `<div class="card" style="padding:14px"><div class="row sb"><b>প্রশ্ন ${esc(q.q_no)} · ${bn(q.max_marks)} নম্বর</b>
     <span class="row"><button class="sec" onclick="editQ('${q.id}')">এডিট</button><button class="del" onclick="delQ('${q.id}')">মুছুন</button></span></div>${q.scheme ? `<div class="meta" style="white-space:pre-wrap;margin-top:6px">${esc(q.scheme)}</div>` : ''}</div>`).join('');
-  const rows = S.subs.map(r => `<tr><td>${esc(r.student_name)}</td><td>${esc(r.student_phone)}</td><td>${fmt(r.submitted_at)}</td>
-    <td>${bn(r.submission_pages[0] ? r.submission_pages[0].count : 0)}</td><td>${r.is_late ? '<span class="badge late">দেরি</span>' : ''}</td></tr>`).join('');
+  const rows = S.subs.map((r, i) => `<tr><td>${esc(r.student_name)}</td><td>${esc(r.student_phone)}</td><td>${fmt(r.submitted_at)}</td>
+    <td>${bn(r.submission_pages[0] ? r.submission_pages[0].count : 0)}</td><td>${r.is_late ? '<span class="badge late">দেরি</span>' : ''}</td>
+    <td>${r.status === 'graded' ? `<span class="badge" style="background:var(--good-bg);color:var(--good)">${bn(S.tot[r.id] || 0)}</span>` : ''}</td>
+    <td><button class="sec" onclick="openGrade(${i})">খাতা দেখুন</button></td></tr>`).join('');
   return `<button class="back" onclick="S.tview='exams';render()">← সব পরীক্ষা</button>
   ${infoHtml(e)}
   <div class="card"><b>প্রশ্ন ও মার্কিং স্কিম</b> <span class="badge">মোট ${bn(sum)}${e.total_marks ? ' / ' + bn(e.total_marks) : ''}</span>
@@ -313,7 +330,7 @@ function detailHtml() {
   <label>মার্কিং স্কিম (কোন ধাপে কত নম্বর)</label><textarea id="qs" rows="3" placeholder="সূত্র বসানো = ১&#10;সরলীকরণ = ২&#10;উত্তর = ১">${esc(eq.scheme || '')}</textarea>
   ${S.msg ? `<div class="err">${S.msg}</div>` : ''}<button onclick="addQ()">${S.eq ? 'পরিবর্তন সেভ করুন' : 'প্রশ্ন যোগ করুন'}</button>${S.eq ? ' <button class="sec" onclick="S.eq=null;render()">বাতিল</button>' : ''}</div>
   <div class="card"><b>জমা পড়া খাতা</b> <span class="badge">${bn(S.subs.length)} জন</span>
-  <div class="tbl" style="margin-top:10px">${S.subs.length ? `<table><tr><th>নাম</th><th>মোবাইল</th><th>জমার সময়</th><th>পেজ</th><th></th></tr>${rows}</table>` : '<div class="meta">এখনো কেউ জমা দেয়নি।</div>'}</div></div>`;
+  <div class="tbl" style="margin-top:10px">${S.subs.length ? `<table><tr><th>নাম</th><th>মোবাইল</th><th>জমার সময়</th><th>পেজ</th><th></th><th>নম্বর</th><th></th></tr>${rows}</table>` : '<div class="meta">এখনো কেউ জমা দেয়নি।</div>'}</div></div>`;
 }
 function loc(d) { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); }
 function paperImgs(e) {
@@ -359,6 +376,83 @@ async function replacePaper() {
     if (error) throw error;
     S.busy = false; await load(); await openExam(S.texam.id);
   } catch (err) { S.busy = false; render(); alert('আপলোডে সমস্যা: ' + (err.message || '')); }
+}
+async function openGrade(i) {
+  if (!S.qs.length) return alert('আগে অন্তত একটি প্রশ্ন ও মার্কিং স্কিম যোগ করুন।');
+  Object.assign(S, { gi: i, pg: 0, zoom: 100, sel: S.qs[0].id, fresh: true, pages: [], gm: {}, tview: 'grade', gmsg: '' });
+  render();
+  const sub = S.subs[i];
+  const [pg, mk] = await Promise.all([
+    sb.from('submission_pages').select('path,page_no').eq('submission_id', sub.id).order('page_no'),
+    sb.from('marks').select('*').eq('submission_id', sub.id)]);
+  const paths = (pg.data || []).map(p => p.path);
+  if (paths.length) { const { data } = await sb.storage.from('answer-sheets').createSignedUrls(paths, 3600); S.pages = (data || []).map(d => d.signedUrl); }
+  (mk.data || []).forEach(m => S.gm[m.question_id] = { marks: String(m.marks), comment: m.comment || '' });
+  if (S.gi === i && S.tview === 'grade') render();
+}
+function gradeHtml() {
+  const sub = S.subs[S.gi]; if (!sub) return '';
+  const done = S.subs.filter(x => x.status === 'graded').length;
+  const total = S.qs.reduce((a, q) => a + (parseFloat((S.gm[q.id] || {}).marks) || 0), 0);
+  const full = S.qs.reduce((a, q) => a + Number(q.max_marks), 0);
+  const img = S.pages.length ? `<div class="gimg"><img src="${S.pages[S.pg]}" style="width:${S.zoom}%"></div>` : '<div class="card empty">খাতা লোড হচ্ছে...</div>';
+  const qs = S.qs.map(q => { const g = S.gm[q.id] || {}, on = S.sel === q.id;
+    return `<div class="card gq ${on ? 'sel' : ''}" onclick="selQ('${q.id}')"><div class="row sb"><b>প্রশ্ন ${esc(q.q_no)}</b>
+      <span class="mk">${g.marks ? bn(g.marks) : '—'} / ${bn(q.max_marks)}</span></div>
+      ${q.scheme ? `<div class="meta" style="white-space:pre-wrap">${esc(q.scheme)}</div>` : ''}
+      <input placeholder="মন্তব্য" value="${esc(g.comment || '')}" oninput="setCm('${q.id}',this.value)" onclick="event.stopPropagation()"></div>`; }).join('');
+  const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'];
+  const chips = ['সূত্র ভুল', 'ইউনিট নেই', 'ধাপ বাদ পড়েছে', 'লেখা অস্পষ্ট'];
+  return `<div class="row sb" style="margin-bottom:10px"><button class="back" onclick="S.tview='detail';render()">← তালিকা</button>
+    <span class="badge">দেখা হয়েছে ${bn(done)} / ${bn(S.subs.length)}</span></div>
+  <div class="gwrap"><div class="gleft"><div class="row sb" style="margin-bottom:8px">
+    <div class="row"><button class="sec" onclick="gp(-1)">‹</button><b>পেজ ${bn(S.pg + 1)} / ${bn(S.pages.length || 0)}</b><button class="sec" onclick="gp(1)">›</button></div>
+    <div class="row"><button class="sec" onclick="gz(-25)">−</button><b>${bn(S.zoom)}%</b><button class="sec" onclick="gz(25)">+</button></div></div>${img}</div>
+  <div><div class="card"><div class="row sb"><div><b>${esc(sub.student_name)}</b> ${sub.is_late ? '<span class="badge late">দেরি</span>' : ''}<div class="meta">${esc(sub.student_phone)}</div></div>
+    <div class="mk">${bn(Math.round(total * 100) / 100)} / ${bn(full)}</div></div></div>
+  ${qs}
+  <div class="card"><div class="pad">${keys.map(k => `<button class="sec" onclick="padKey('${k}')">${/\d/.test(k) ? bn(k) : k}</button>`).join('')}</div>
+    <div class="row"><button class="sec" onclick="padFull()">পূর্ণ নম্বর</button><button class="sec" onclick="padKey('C')">মুছুন</button></div>
+    <div class="row" style="margin-top:10px">${chips.map(c => `<button class="sec chip" onclick="addChip('${c}')">${c}</button>`).join('')}</div></div>
+  ${S.gmsg ? `<div class="err">${S.gmsg}</div>` : ''}
+  <div class="row"><button class="sec" onclick="saveGrade(-1)" ${S.busy ? 'disabled' : ''}>← আগের</button><button onclick="saveGrade(0)" ${S.busy ? 'disabled' : ''}>সেভ</button>
+    <button onclick="saveGrade(1)" ${S.busy ? 'disabled' : ''}>সেভ ও পরের খাতা →</button></div></div></div>`;
+}
+function gp(d) { const n = S.pg + d; if (n >= 0 && n < S.pages.length) { S.pg = n; render(); } }
+function gz(d) { S.zoom = Math.max(50, Math.min(300, S.zoom + d)); render(); }
+function selQ(id) { S.sel = id; S.fresh = true; render(); }
+function setCm(id, v) { S.gm[id] = { ...(S.gm[id] || {}), comment: v }; }
+function addChip(t) { if (!S.sel) return; const g = S.gm[S.sel] || {}; S.gm[S.sel] = { ...g, comment: (g.comment ? g.comment + '; ' : '') + t }; render(); }
+function padKey(k) {
+  const q = S.qs.find(x => x.id === S.sel); if (!q) return;
+  let cur = (S.gm[q.id] || {}).marks || '';
+  if (k === 'C') cur = '';
+  else if (k === '⌫') cur = cur.slice(0, -1);
+  else {
+    if (S.fresh) cur = '';
+    if (k === '.') { if (cur.includes('.')) return; cur = cur === '' ? '0.' : cur + '.'; }
+    else cur += k;
+    if (parseFloat(cur) > Number(q.max_marks)) return;
+  }
+  S.fresh = false; S.gm[q.id] = { ...(S.gm[q.id] || {}), marks: cur }; render();
+}
+function padFull() { const q = S.qs.find(x => x.id === S.sel); if (!q) return; S.fresh = false; S.gm[q.id] = { ...(S.gm[q.id] || {}), marks: String(q.max_marks) }; render(); }
+async function saveGrade(dir) {
+  const sub = S.subs[S.gi], rows = []; let sum = 0;
+  for (const q of S.qs) { const g = S.gm[q.id] || {}, v = parseFloat(g.marks);
+    if (!isNaN(v)) { rows.push({ submission_id: sub.id, question_id: q.id, marks: Math.min(v, Number(q.max_marks)), comment: g.comment || null, updated_at: new Date().toISOString() }); sum += v; } }
+  S.busy = true; S.gmsg = ''; render();
+  let error = null;
+  if (rows.length) ({ error } = await sb.from('marks').upsert(rows, { onConflict: 'submission_id,question_id' }));
+  const status = rows.length === S.qs.length ? 'graded' : 'submitted';
+  if (!error) ({ error } = await sb.from('submissions').update({ status }).eq('id', sub.id));
+  S.busy = false;
+  if (error) { S.gmsg = 'সেভ হয়নি: ' + error.message; return render(); }
+  sub.status = status; S.tot[sub.id] = sum;
+  const n = S.gi + dir;
+  if (dir === 0) { S.gmsg = ''; return render(); }
+  if (n < 0 || n >= S.subs.length) { S.tview = 'detail'; return render(); }
+  await openGrade(n);
 }
 function editQ(id) { S.eq = S.qs.find(q => q.id === id); render(); window.scrollTo(0, document.body.scrollHeight / 3); }
 async function addQ() {
