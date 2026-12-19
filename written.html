@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>রিটেন পরীক্ষা</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@700&family=Noto+Sans+Bengali:wght@400;500;600;700;800&display=swap');
+:root{--primary:#6C4FF6;--dark:#5638E0;--accent:#FFB800;--paper:#F7F5FF;--card:#fff;--ink:#2B2650;--muted:#837FA3;--good:#17A673;--good-bg:#E4F9EF;--bad:#FF5C5C;--bad-bg:#FFEBEB;--border:#E7E1FA}
+*{box-sizing:border-box}
+body{font-family:'Noto Sans Bengali',system-ui,sans-serif;background:var(--paper);color:var(--ink);margin:0;padding:24px 16px 60px;line-height:1.6}
+.wrap{max-width:720px;margin:0 auto}
+h1{font-family:'Baloo Da 2','Noto Sans Bengali',sans-serif;font-size:28px;margin:0 0 2px;color:var(--dark)}
+.sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+.tabs{display:flex;gap:8px;margin-bottom:20px;background:var(--card);padding:6px;border-radius:16px}
+.tabs button{flex:1;background:none;color:var(--muted);box-shadow:none;border-radius:12px}
+.tabs button.on{background:var(--primary);color:#fff}
+.card{background:var(--card);border-radius:18px;padding:20px;margin-bottom:14px;box-shadow:0 4px 18px rgba(108,79,246,.1)}
+label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px;font-weight:700}
+input,select,textarea{width:100%;padding:12px 14px;border:2px solid var(--border);border-radius:12px;font-size:15px;font-family:inherit;margin-bottom:14px;background:var(--paper);color:var(--ink)}
+input:focus,textarea:focus{outline:none;border-color:var(--primary)}
+button{background:var(--primary);color:#fff;border:0;border-radius:14px;padding:12px 20px;font-size:15px;font-family:inherit;font-weight:700;cursor:pointer}
+button.sec{background:var(--card);color:var(--primary);border:2px solid var(--primary)}
+button.del{background:var(--card);color:var(--bad);border:2px solid var(--bad)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.sb{justify-content:space-between}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-left:6px solid var(--accent)}
+.item .n{font-weight:700;color:var(--dark)}
+.meta{font-size:12.5px;color:var(--muted)}
+.err{color:var(--bad);font-size:13px;font-weight:700;margin:0 0 12px}
+.ok{background:var(--good-bg);color:var(--good);padding:14px;border-radius:14px;font-weight:700}
+.warn{background:var(--bad-bg);color:var(--bad);padding:12px 14px;border-radius:14px;font-weight:700;margin-bottom:12px}
+.badge{display:inline-block;background:var(--accent);color:#4A3300;font-size:11.5px;padding:2px 10px;border-radius:20px;font-weight:700}
+.badge.late{background:var(--bad);color:#fff}
+.timer{position:sticky;top:8px;z-index:5;text-align:center;font-weight:800;background:var(--accent);color:#4A3300;padding:10px;border-radius:16px;margin-bottom:14px}
+.timer.low{background:var(--bad);color:#fff}
+.paper img{width:100%;border-radius:12px;margin-bottom:10px;border:1px solid var(--border)}
+.paper iframe{width:100%;height:70vh;border:1px solid var(--border);border-radius:12px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:14px 0}
+.th{border:2px solid var(--border);border-radius:12px;padding:6px;text-align:center;font-size:12px;font-weight:700}
+.th img{width:100%;height:120px;object-fit:cover;border-radius:8px}
+.th .row{justify-content:center;gap:4px;margin-top:4px}
+.th button{padding:3px 9px;font-size:13px;border-radius:8px}
+.pick{display:block;text-align:center;border:2px dashed var(--primary);border-radius:16px;padding:22px;color:var(--primary);font-weight:700;cursor:pointer}
+.pick input{display:none}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border)}
+th{color:var(--dark);font-size:12px}
+.tbl{overflow-x:auto}
+.back{background:none;color:var(--primary);padding:0;margin-bottom:12px;box-shadow:none}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>✍️ ফাংশন — রিটেন পরীক্ষা</h1>
+  <p class="sub">খাতায় লিখুন, ছবি তুলে জমা দিন</p>
+  <div class="tabs" id="tabs">
+    <button id="tS" class="on" onclick="setTab('student')">শিক্ষার্থী</button>
+    <button id="tT" onclick="setTab('teacher')">শিক্ষক</button>
+  </div>
+  <div id="app"></div>
+</div>
+
+<script>
+const sb = supabase.createClient('https://dnbajrnkhiikbufbhckn.supabase.co', 'sb_publishable_s38H81BA_-Yc9eFPcPkZpw_7-BOe6Df');
+const $ = s => document.querySelector(s);
+const esc = s => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+const fmt = d => new Date(d).toLocaleString('bn-BD', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+const endOf = e => new Date(e.starts_at).getTime() + e.duration_min * 60000;
+const uploadEnd = e => endOf(e) + e.upload_min * 60000;
+
+const S = { tab: 'student', view: 'list', exams: [], exam: null, name: '', phone: '', files: [], subId: null, subInserted: false,
+  locked: null, tick: null, user: null, tview: 'exams', texam: null, qs: [], subs: [], counts: {}, msg: '', late: false, busy: false };
+
+function setTab(t) { S.tab = t; $('#tS').classList.toggle('on', t === 'student'); $('#tT').classList.toggle('on', t === 'teacher'); S.msg = ''; render(); }
+
+async function load() {
+  const { data } = await sb.from('written_exams').select('*').order('starts_at', { ascending: false });
+  S.exams = data || [];
+  const { data: { session } } = await sb.auth.getSession();
+  S.user = session ? session.user : null;
+  if (S.user) await loadTeacher();
+  render();
+}
+async function loadTeacher() {
+  const { data } = await sb.from('submissions').select('exam_id');
+  S.counts = {};
+  (data || []).forEach(r => S.counts[r.exam_id] = (S.counts[r.exam_id] || 0) + 1);
+}
+
+function render() {
+  clearInterval(S.tick);
+  $('#app').innerHTML = S.tab === 'teacher' ? teacherHtml() : studentHtml();
+  if (S.tab === 'student' && (S.view === 'exam' || S.view === 'upload')) { S.tick = setInterval(tick, 1000); tick(); }
+}
+
+/* ================= শিক্ষার্থী ================= */
+function studentHtml() {
+  if (S.view === 'name') return nameHtml();
+  if (S.view === 'exam') return examHtml();
+  if (S.view === 'upload') return uploadHtml();
+  if (S.view === 'done') return doneHtml();
+  const list = S.locked ? S.exams.filter(e => e.id === S.locked) : S.exams;
+  if (!list.length) return '<div class="card empty">এখনো কোনো পরীক্ষা নেই।</div>';
+  return list.map(e => `<div class="card item"><div><div class="n">${esc(e.title)}</div>
+    <div class="meta">${esc(e.subject || '')} ${e.subject ? '·' : ''} শুরু: ${fmt(e.starts_at)} · ${bn(e.duration_min)} মিনিট</div></div>
+    <button onclick="pick('${e.id}')">প্রবেশ করুন</button></div>`).join('');
+}
+function pick(id) { S.exam = S.exams.find(e => e.id === id); S.view = 'name'; S.msg = ''; render(); }
+
+function nameHtml() {
+  const e = S.exam;
+  return `${S.locked ? '' : '<button class="back" onclick="S.view=\'list\';render()">← ফিরুন</button>'}
+  <div class="card"><div class="n" style="font-weight:700;margin-bottom:12px">${esc(e.title)}</div>
+  <div class="meta" style="margin-bottom:14px">শুরু: ${fmt(e.starts_at)} · সময়: ${bn(e.duration_min)} মিনিট · খাতা আপলোডের জন্য আরও ${bn(e.upload_min)} মিনিট</div>
+  <label>আপনার নাম</label><input id="nm" value="${esc(S.name)}">
+  <label>মোবাইল নাম্বার</label><input id="ph" type="tel" inputmode="numeric" value="${esc(S.phone)}">
+  ${S.msg ? `<div class="err">${S.msg}</div>` : ''}
+  <button onclick="enter()">পরীক্ষায় ঢুকুন</button></div>`;
+}
+async function enter() {
+  const name = $('#nm').value.trim(), phone = $('#ph').value.replace(/\D/g, '');
+  S.name = name; S.phone = phone;
+  if (!name) { S.msg = 'নাম লিখুন।'; return render(); }
+  if (phone.length < 10) { S.msg = 'সঠিক মোবাইল নাম্বার লিখুন।'; return render(); }
+  const e = S.exam;
+  if (Date.now() < new Date(e.starts_at).getTime()) { S.msg = 'পরীক্ষা এখনো শুরু হয়নি। শুরু হবে: ' + fmt(e.starts_at); return render(); }
+  const { data, error } = await sb.rpc('has_submitted', { p_exam: e.id, p_phone: phone });
+  if (error) { S.msg = 'যাচাই করতে সমস্যা হয়েছে, আবার চেষ্টা করুন।'; return render(); }
+  if (data) { S.view = 'done'; S.late = false; S.msg = 'already'; return render(); }
+  S.files = []; S.subId = null; S.subInserted = false; S.msg = '';
+  S.view = Date.now() < endOf(e) ? 'exam' : 'upload';
+  render();
+}
+
+function examHtml() {
+  const e = S.exam;
+  const urls = e.paper_urls || [];
+  const paper = urls.length ? urls.map(u => /\.pdf(\?|$)/i.test(u) ? `<iframe src="${esc(u)}"></iframe><p><a href="${esc(u)}" target="_blank">PDF আলাদা ট্যাবে খুলুন</a></p>` : `<img src="${esc(u)}" alt="প্রশ্নপত্র">`).join('') : '<div class="empty">প্রশ্নপত্র যোগ করা হয়নি।</div>';
+  return `<div class="timer" id="tm"></div>
+  <div class="card paper">${paper}</div>
+  <div class="card"><div class="meta" style="margin-bottom:10px">খাতায় লিখুন। সময় শেষ হলে আপলোডের পাতা নিজে থেকে আসবে।</div>
+  <button class="sec" onclick="if(confirm('লেখা শেষ? এখনই আপলোডে যাবেন?')){S.view='upload';render()}">লেখা শেষ, আপলোড করব</button></div>`;
+}
+
+function uploadHtml() {
+  const e = S.exam, late = Date.now() > uploadEnd(e);
+  const th = S.files.map((f, i) => `<div class="th"><img src="${f.url}">পেজ ${bn(i + 1)}
+    <div class="row"><button class="sec" onclick="mv(${i},-1)">↑</button><button class="sec" onclick="mv(${i},1)">↓</button><button class="del" onclick="rm(${i})">✕</button></div></div>`).join('');
+  return `<div class="timer" id="tm"></div>
+  ${late ? '<div class="warn">আপলোডের সময় শেষ। এখন জমা দিলে "দেরিতে জমা" হিসেবে চিহ্নিত হবে।</div>' : ''}
+  <div class="card"><div style="font-weight:700;margin-bottom:6px">খাতার ছবি জমা দিন</div>
+  <div class="meta">পেজ ১ থেকে ক্রমানুসারে ছবি তুলুন। ছবি স্পষ্ট ও আলো ঠিক আছে কিনা দেখে নিন। জমা দেওয়ার পর বদলানো যাবে না।</div>
+  <label class="pick" style="margin-top:14px">📷 ছবি তুলুন বা গ্যালারি থেকে বাছুন
+    <input type="file" accept="image/*" multiple onchange="addFiles(this.files)"></label>
+  <div class="thumbs">${th}</div>
+  ${S.msg ? `<div class="err">${S.msg}</div>` : ''}
+  <button id="sbtn" onclick="submitSheets()" ${S.files.length && !S.busy ? '' : 'disabled'}>${S.busy ? 'জমা হচ্ছে...' : `জমা দিন (${bn(S.files.length)}টি পেজ)`}</button></div>`;
+}
+
+function compress(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const r = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = img.width * r; c.height = img.height * r;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => { URL.revokeObjectURL(u); b ? res(b) : rej(); }, 'image/jpeg', 0.8);
+    };
+    img.onerror = rej; img.src = u;
+  });
+}
+async function addFiles(list) {
+  S.msg = '';
+  for (const f of list) {
+    try { const blob = await compress(f); S.files.push({ blob, url: URL.createObjectURL(blob) }); }
+    catch (e) { S.msg = 'একটি ছবি পড়া যায়নি, আবার তুলুন।'; }
+  }
+  render();
+}
+function mv(i, d) { const j = i + d; if (j < 0 || j >= S.files.length) return; [S.files[i], S.files[j]] = [S.files[j], S.files[i]]; render(); }
+function rm(i) { S.files.splice(i, 1); render(); }
+
+async function submitSheets() {
+  if (!S.files.length || S.busy) return;
+  if (!confirm(`${bn(S.files.length)}টি পেজ জমা দেবেন? জমার পর বদলানো যাবে না।`)) return;
+  S.busy = true; S.msg = ''; render();
+  const e = S.exam;
+  try {
+    if (!S.subId) S.subId = crypto.randomUUID();
+    if (!S.subInserted) {
+      const { error } = await sb.from('submissions').insert({ id: S.subId, exam_id: e.id, student_name: S.name, student_phone: S.phone });
+      if (error) {
+        if (error.code === '23505') { S.busy = false; S.view = 'done'; S.msg = 'already'; return render(); }
+        throw error;
+      }
+      S.subInserted = true;
+    }
+    const rows = [];
+    for (let i = 0; i < S.files.length; i++) {
+      const path = `${e.id}/${S.subId}/${i + 1}.jpg`;
+      const { error } = await sb.storage.from('answer-sheets').upload(path, S.files[i].blob, { contentType: 'image/jpeg', upsert: true });
+      if (error) throw error;
+      rows.push({ submission_id: S.subId, page_no: i + 1, path });
+    }
+    const { error: pe } = await sb.from('submission_pages').insert(rows);
+    if (pe) throw pe;
+    S.late = Date.now() > uploadEnd(e);
+    S.busy = false; S.view = 'done'; S.msg = 'ok'; render();
+  } catch (err) {
+    S.busy = false;
+    S.msg = 'জমা দিতে সমস্যা হয়েছে (' + (err.message || 'নেটওয়ার্ক') + '). ইন্টারনেট ঠিক আছে কিনা দেখে আবার "জমা দিন" চাপুন, আগের ছবিগুলো রাখা আছে।';
+    render();
+  }
+}
+
+function doneHtml() {
+  if (S.msg === 'already') return `<div class="card"><div class="ok">এই পরীক্ষার খাতা আপনি আগেই জমা দিয়েছেন।</div></div>`;
+  return `<div class="card"><div class="ok">✓ খাতা জমা হয়েছে। ফলাফল প্রকাশ হলে জানানো হবে।</div>
+  ${S.late ? '<p class="meta" style="margin-top:10px"><span class="badge late">দেরিতে জমা</span></p>' : ''}</div>`;
+}
+
+function tick() {
+  const e = S.exam, b = $('#tm'); if (!b) return;
+  let target = S.view === 'exam' ? endOf(e) : uploadEnd(e);
+  const left = Math.floor((target - Date.now()) / 1000);
+  if (S.view === 'exam' && left <= 0) { S.view = 'upload'; return render(); }
+  if (left <= 0) { b.textContent = 'আপলোডের সময় শেষ (দেরিতে জমা হবে)'; b.classList.add('low'); return; }
+  const m = Math.floor(left / 60), s = left % 60;
+  b.textContent = (S.view === 'exam' ? 'লেখার সময় বাকি: ' : 'আপলোডের সময় বাকি: ') + bn(String(m).padStart(2, '0')) + ':' + bn(String(s).padStart(2, '0'));
+  b.classList.toggle('low', left <= 60);
+}
+
+/* ================= শিক্ষক ================= */
+function teacherHtml() {
+  if (!S.user) return `<div class="card"><label>ইমেইল</label><input id="em" type="email"><label>পাসওয়ার্ড</label><input id="pw" type="password">
+    ${S.msg ? `<div class="err">${S.msg}</div>` : ''}<button onclick="login()">প্রবেশ করুন</button></div>`;
+  const nav = `<div class="row sb" style="margin-bottom:14px"><div class="row">
+    <button class="${S.tview === 'exams' || S.tview === 'detail' ? '' : 'sec'}" onclick="S.tview='exams';render()">পরীক্ষাসমূহ</button>
+    <button class="${S.tview === 'new' ? '' : 'sec'}" onclick="S.tview='new';S.msg='';render()">নতুন পরীক্ষা</button></div>
+    <button class="sec" onclick="logout()">লগআউট</button></div>`;
+  if (S.tview === 'new') return nav + newHtml();
+  if (S.tview === 'detail') return nav + detailHtml();
+  if (!S.exams.length) return nav + '<div class="card empty">এখনো কোনো রিটেন পরীক্ষা নেই।</div>';
+  return nav + S.exams.map(e => `<div class="card item"><div><div class="n">${esc(e.title)}</div>
+    <div class="meta">${fmt(e.starts_at)} · ${bn(e.duration_min)} মিনিট · ${bn(S.counts[e.id] || 0)}টি জমা</div></div>
+    <div class="row"><button class="sec" onclick="copyLink('${e.id}')">লিংক কপি</button><button class="sec" onclick="openExam('${e.id}')">দেখুন</button>
+    <button class="del" onclick="delExam('${e.id}')">মুছুন</button></div></div>`).join('');
+}
+async function login() {
+  const { data, error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+  if (error) { S.msg = 'ইমেইল বা পাসওয়ার্ড ভুল।'; return render(); }
+  S.user = data.user; S.msg = ''; await loadTeacher(); render();
+}
+async function logout() { await sb.auth.signOut(); S.user = null; render(); }
+
+function newHtml() {
+  return `<div class="card"><label>পরীক্ষার নাম</label><input id="nt" placeholder="যেমন: ফাংশন — মডেল টেস্ট ১">
+  <label>সাবজেক্ট (ঐচ্ছিক)</label><input id="ns" placeholder="গণিত">
+  <label>পূর্ণমান</label><input id="nm2" type="number" min="1">
+  <label>পরীক্ষা শুরুর সময়</label><input id="nst" type="datetime-local">
+  <label>পরীক্ষার সময় (মিনিট)</label><input id="nd" type="number" min="1" placeholder="90">
+  <label>খাতা আপলোডের বাড়তি সময় (মিনিট)</label><input id="nu" type="number" min="0" value="15">
+  <label>প্রশ্নপত্র (ছবি বা PDF, একাধিক হতে পারে)</label><input id="nf" type="file" accept="image/*,application/pdf" multiple>
+  ${S.msg ? `<div class="err">${S.msg}</div>` : ''}<button onclick="createExam()" ${S.busy ? 'disabled' : ''}>${S.busy ? 'তৈরি হচ্ছে...' : 'পরীক্ষা তৈরি করুন'}</button></div>`;
+}
+async function createExam() {
+  const title = $('#nt').value.trim(), st = $('#nst').value, dur = parseInt($('#nd').value, 10), up = parseInt($('#nu').value, 10);
+  if (!title || !st || !dur || dur <= 0 || isNaN(up)) { S.msg = 'নাম, শুরুর সময় ও পরীক্ষার সময় দিন।'; return render(); }
+  S.busy = true; S.msg = ''; render();
+  try {
+    const urls = [], gid = crypto.randomUUID();
+    const files = [...$('#nf').files];
+    for (let i = 0; i < files.length; i++) {
+      const ext = (files[i].name.split('.').pop() || 'jpg').toLowerCase();
+      const path = `${gid}/${i + 1}.${ext}`;
+      const { error } = await sb.storage.from('question-papers').upload(path, files[i], { contentType: files[i].type });
+      if (error) throw error;
+      urls.push(sb.storage.from('question-papers').getPublicUrl(path).data.publicUrl);
+    }
+    const { data, error } = await sb.from('written_exams').insert({
+      title, subject: $('#ns').value.trim() || null, total_marks: parseFloat($('#nm2').value) || null,
+      starts_at: new Date(st).toISOString(), duration_min: dur, upload_min: up, paper_urls: urls }).select().single();
+    if (error) throw error;
+    await load(); S.busy = false; await openExam(data.id);
+  } catch (err) { S.busy = false; S.msg = 'সমস্যা হয়েছে: ' + (err.message || ''); render(); }
+}
+
+async function openExam(id) {
+  S.texam = S.exams.find(e => e.id === id); S.tview = 'detail'; S.msg = '';
+  const [q, s] = await Promise.all([
+    sb.from('written_questions').select('*').eq('exam_id', id).order('created_at'),
+    sb.from('submissions').select('*, submission_pages(count)').eq('exam_id', id).order('submitted_at')]);
+  S.qs = q.data || []; S.subs = s.data || []; render();
+}
+function detailHtml() {
+  const e = S.texam, sum = S.qs.reduce((a, q) => a + Number(q.max_marks), 0);
+  const qs = S.qs.map(q => `<div class="card" style="padding:14px"><div class="row sb"><b>প্রশ্ন ${esc(q.q_no)} · ${bn(q.max_marks)} নম্বর</b>
+    <button class="del" onclick="delQ('${q.id}')">মুছুন</button></div>${q.scheme ? `<div class="meta" style="white-space:pre-wrap;margin-top:6px">${esc(q.scheme)}</div>` : ''}</div>`).join('');
+  const rows = S.subs.map(r => `<tr><td>${esc(r.student_name)}</td><td>${esc(r.student_phone)}</td><td>${fmt(r.submitted_at)}</td>
+    <td>${bn(r.submission_pages[0] ? r.submission_pages[0].count : 0)}</td><td>${r.is_late ? '<span class="badge late">দেরি</span>' : ''}</td></tr>`).join('');
+  return `<button class="back" onclick="S.tview='exams';render()">← সব পরীক্ষা</button>
+  <div class="card"><b>${esc(e.title)}</b><div class="meta">শুরু: ${fmt(e.starts_at)} · ${bn(e.duration_min)} মিনিট + ${bn(e.upload_min)} মিনিট আপলোড</div></div>
+  <div class="card"><b>প্রশ্ন ও মার্কিং স্কিম</b> <span class="badge">মোট ${bn(sum)}${e.total_marks ? ' / ' + bn(e.total_marks) : ''}</span>
+  <div style="margin-top:12px">${qs || '<div class="meta" style="margin-bottom:12px">এখনো কোনো প্রশ্ন যোগ হয়নি।</div>'}</div>
+  <div class="row"><div style="flex:1;min-width:90px"><label>প্রশ্ন নং</label><input id="qn" placeholder="১ক"></div>
+  <div style="flex:1;min-width:90px"><label>পূর্ণমান</label><input id="qm" type="number" step="0.5" min="0"></div></div>
+  <label>মার্কিং স্কিম (কোন ধাপে কত নম্বর)</label><textarea id="qs" rows="3" placeholder="সূত্র বসানো = ১&#10;সরলীকরণ = ২&#10;উত্তর = ১"></textarea>
+  ${S.msg ? `<div class="err">${S.msg}</div>` : ''}<button onclick="addQ()">প্রশ্ন যোগ করুন</button></div>
+  <div class="card"><b>জমা পড়া খাতা</b> <span class="badge">${bn(S.subs.length)} জন</span>
+  <div class="tbl" style="margin-top:10px">${S.subs.length ? `<table><tr><th>নাম</th><th>মোবাইল</th><th>জমার সময়</th><th>পেজ</th><th></th></tr>${rows}</table>` : '<div class="meta">এখনো কেউ জমা দেয়নি।</div>'}</div></div>`;
+}
+async function addQ() {
+  const q_no = $('#qn').value.trim(), m = parseFloat($('#qm').value);
+  if (!q_no || isNaN(m)) { S.msg = 'প্রশ্ন নং ও পূর্ণমান দিন।'; return render(); }
+  const { error } = await sb.from('written_questions').insert({ exam_id: S.texam.id, q_no, max_marks: m, scheme: $('#qs').value.trim() || null });
+  if (error) { S.msg = 'সমস্যা: ' + error.message; return render(); }
+  await openExam(S.texam.id);
+}
+async function delQ(id) { await sb.from('written_questions').delete().eq('id', id); await openExam(S.texam.id); }
+async function delExam(id) {
+  if (!confirm('পরীক্ষা, প্রশ্ন ও সব জমা মুছে যাবে। নিশ্চিত?')) return;
+  const { error } = await sb.from('written_exams').delete().eq('id', id);
+  if (error) return alert('মুছতে সমস্যা: ' + error.message);
+  await load();
+}
+function copyLink(id) {
+  const url = location.origin + location.pathname + '?exam=' + id;
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => alert('লিংক কপি হয়েছে')).catch(() => prompt('লিংকটি কপি করুন:', url));
+}
+
+const lk = new URLSearchParams(location.search).get('exam');
+if (lk) { S.locked = lk; $('#tabs').style.display = 'none'; }
+load().then(() => { if (lk) { const e = S.exams.find(x => x.id === lk); if (e) pick(lk); else render(); } });
+</script>
+</body>
+</html>
