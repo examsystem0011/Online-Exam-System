@@ -313,24 +313,25 @@ async function openExam(id) {
   const [q, s] = await Promise.all([
     sb.from('written_questions').select('*').eq('exam_id', id).order('created_at'),
     sb.from('submissions').select('*, submission_pages(count)').eq('exam_id', id).order('submitted_at')]);
-  S.qs = q.data || []; S.subs = s.data || []; S.tot = {};
-  if (S.qs.length) { const { data: mk } = await sb.from('marks').select('submission_id,marks').in('question_id', S.qs.map(x => x.id)); (mk || []).forEach(m => S.tot[m.submission_id] = (S.tot[m.submission_id] || 0) + Number(m.marks)); }
+  S.qs = q.data || []; S.subs = s.data || []; S.tot = {}; S.mk = [];
+  if (S.qs.length) { const { data: mk } = await sb.from('marks').select('submission_id,question_id,marks').in('question_id', S.qs.map(x => x.id)); S.mk = mk || []; (mk || []).forEach(m => S.tot[m.submission_id] = (S.tot[m.submission_id] || 0) + Number(m.marks)); }
   render();
 }
 function detailHtml() {
   const e = S.texam, eq = S.eq || {}, sum = S.qs.reduce((a, q) => a + Number(q.max_marks), 0);
-  const qs = S.qs.map(q => `<div class="card" style="padding:14px"><div class="row sb"><b>প্রশ্ন ${esc(q.q_no)} · ${bn(q.max_marks)} নম্বর</b>
+  const qs = S.qs.map(q => `<div class="card" style="padding:14px"><div class="row sb"><b>প্রশ্ন ${esc(q.q_no)} · ${bn(q.max_marks)} নম্বর</b>${q.topic ? ` <span class="badge">${esc(q.topic)}</span>` : ''}
     <span class="row"><button class="sec" onclick="editQ('${q.id}')">এডিট</button><button class="del" onclick="delQ('${q.id}')">মুছুন</button></span></div>${q.scheme ? `<div class="meta" style="white-space:pre-wrap;margin-top:6px">${esc(q.scheme)}</div>` : ''}</div>`).join('');
   const rows = S.subs.map((r, i) => `<tr><td>${esc(r.student_name)}</td><td>${esc(r.student_phone)}</td><td>${fmt(r.submitted_at)}</td>
     <td>${bn(r.submission_pages[0] ? r.submission_pages[0].count : 0)}</td><td>${r.is_late ? '<span class="badge late">দেরি</span>' : ''}</td>
     <td>${r.status === 'graded' ? `<span class="badge" style="background:var(--good-bg);color:var(--good)">${bn(S.tot[r.id] || 0)}</span>` : ''}</td>
     <td><button class="sec" onclick="openGrade(${i})">খাতা দেখুন</button></td></tr>`).join('');
   return `<button class="back" onclick="S.tview='exams';render()">← সব পরীক্ষা</button>
-  ${infoHtml(e)}${pubHtml(e)}
+  ${infoHtml(e)}${pubHtml(e)}${analysisHtml()}
   <div class="card"><b>প্রশ্ন ও মার্কিং স্কিম</b> <span class="badge">মোট ${bn(sum)}${e.total_marks ? ' / ' + bn(e.total_marks) : ''}</span>
   <div style="margin-top:12px">${qs || '<div class="meta" style="margin-bottom:12px">এখনো কোনো প্রশ্ন যোগ হয়নি।</div>'}</div>
   <div class="row"><div style="flex:1;min-width:90px"><label>প্রশ্ন নং</label><input id="qn" placeholder="১ক" value="${esc(eq.q_no || '')}"></div>
   <div style="flex:1;min-width:90px"><label>পূর্ণমান</label><input id="qm" type="number" step="0.5" min="0" value="${eq.max_marks ?? ''}"></div></div>
+  <label>টপিক (ঐচ্ছিক, বিশ্লেষণের জন্য)</label><input id="qt" placeholder="যেমন: শতকরা" value="${esc(eq.topic || '')}">
   <label>মার্কিং স্কিম (কোন ধাপে কত নম্বর)</label><textarea id="qs" rows="3" placeholder="সূত্র বসানো = ১&#10;সরলীকরণ = ২&#10;উত্তর = ১">${esc(eq.scheme || '')}</textarea>
   ${S.msg ? `<div class="err">${S.msg}</div>` : ''}<button onclick="addQ()">${S.eq ? 'পরিবর্তন সেভ করুন' : 'প্রশ্ন যোগ করুন'}</button>${S.eq ? ' <button class="sec" onclick="S.eq=null;render()">বাতিল</button>' : ''}</div>
   <div class="card"><b>জমা পড়া খাতা</b> <span class="badge">${bn(S.subs.length)} জন</span>
@@ -532,11 +533,53 @@ function resultHtml() {
   <div class="meta">মেধাক্রম: ${bn(r.rank)} / ${bn(r.count)}</div></div>
   <div class="card tbl"><table><tr><th>প্রশ্ন</th><th>নম্বর</th><th>মন্তব্য</th></tr>${qs}</table></div>${pages}`;
 }
+function ranked() {
+  const full = S.qs.reduce((a, q) => a + Number(q.max_marks), 0);
+  const list = S.subs.filter(x => x.status === 'graded').map(x => ({ ...x, total: S.tot[x.id] || 0 }));
+  list.sort((a, b) => b.total - a.total || new Date(a.submitted_at) - new Date(b.submitted_at));
+  list.forEach(x => x.rank = 1 + list.filter(y => y.total > x.total).length);
+  return { list, full };
+}
+function analysisHtml() {
+  const { list, full } = ranked(), n = list.length;
+  if (!n) return '<div class="card"><b>মেধাতালিকা ও বিশ্লেষণ</b><div class="meta" style="margin-top:6px">কিছু খাতা সম্পূর্ণ দেখে সেভ করলে এখানে মেধাতালিকা ও বিশ্লেষণ আসবে।</div></div>';
+  const ids = new Set(list.map(x => x.id)), mk = S.mk.filter(m => ids.has(m.submission_id));
+  const r2 = v => bn(Math.round(v * 100) / 100);
+  const bar = p => `<div style="background:var(--border);border-radius:8px;height:10px;overflow:hidden"><div style="width:${p}%;height:100%;background:${p < 50 ? 'var(--bad)' : p < 75 ? 'var(--accent)' : 'var(--good)'}"></div></div>`;
+  const per = S.qs.map(q => { const v = mk.filter(m => m.question_id === q.id).map(m => Number(m.marks)), max = Number(q.max_marks), sum = v.reduce((a, b) => a + b, 0);
+    return { q, cnt: v.length, sum, mx: v.length * max, avg: v.length ? sum / v.length : 0, pct: v.length ? Math.round(sum / (v.length * max) * 100) : 0, full: v.filter(x => x >= max).length, zero: v.filter(x => x === 0).length }; });
+  const qrows = per.map(x => `<div style="margin-bottom:12px"><div class="row sb"><b>প্রশ্ন ${esc(x.q.q_no)}${x.q.topic ? ' · ' + esc(x.q.topic) : ''}</b>
+    <span class="meta">গড় ${r2(x.avg)}/${bn(x.q.max_marks)} · পূর্ণ ${bn(x.full)} জন · শূন্য ${bn(x.zero)} জন</span></div>${bar(x.pct)}<div class="meta">${bn(x.pct)}%</div></div>`).join('');
+  const tp = {};
+  per.forEach(x => { if (!x.q.topic) return; const t = tp[x.q.topic] = tp[x.q.topic] || { sum: 0, mx: 0 }; t.sum += x.sum; t.mx += x.mx; });
+  const trows = Object.keys(tp).map(k => { const p = tp[k].mx ? Math.round(tp[k].sum / tp[k].mx * 100) : 0; return { k, p }; }).sort((a, b) => a.p - b.p)
+    .map(t => `<div style="margin-bottom:12px"><div class="row sb"><b>${esc(t.k)}</b><span class="meta">${bn(t.p)}%</span></div>${bar(t.p)}</div>`).join('');
+  const weak = per.filter(x => x.cnt && x.pct < 50).map(x => esc(x.q.q_no)).join(', ');
+  const tots = list.map(x => x.total);
+  return `<div class="card"><div class="row sb"><b>মেধাতালিকা ও বিশ্লেষণ</b><button onclick="printMerit()">📄 মেধাতালিকা PDF</button></div>
+  <div class="meta" style="margin:8px 0 14px">${bn(n)} জনের খাতা দেখা হয়েছে · গড় ${r2(tots.reduce((a, b) => a + b, 0) / n)} · সর্বোচ্চ ${r2(Math.max(...tots))} · সর্বনিম্ন ${r2(Math.min(...tots))} (পূর্ণমান ${bn(full)})</div>
+  ${weak ? `<div class="warn">দুর্বল প্রশ্ন (৫০%-এর নিচে): ${weak} — রিভিউ ক্লাসে আলোচনা করুন</div>` : ''}
+  ${trows ? `<div style="margin-bottom:6px"><b>টপিকভিত্তিক</b></div>${trows}` : '<div class="meta" style="margin-bottom:10px">প্রশ্নে টপিক দিলে এখানে টপিকভিত্তিক বিশ্লেষণ আসবে।</div>'}
+  <div style="margin:10px 0 6px"><b>প্রশ্নভিত্তিক</b></div>${qrows}</div>`;
+}
+function printMerit() {
+  const e = S.texam, { list, full } = ranked();
+  if (!list.length) return alert('এখনো কোনো খাতা সম্পূর্ণ দেখা হয়নি।');
+  const rows = list.map(x => `<tr><td>${bn(x.rank)}</td><td>${esc(x.student_name)}</td><td>${bn(Math.round(x.total * 100) / 100)} / ${bn(full)}</td><td>${bn(full ? Math.round(x.total / full * 100) : 0)}%</td><td>${x.is_late ? 'দেরি' : ''}</td></tr>`).join('');
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html lang="bn"><head><meta charset="UTF-8"><title>${esc(e.title)} — মেধাতালিকা</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;700&display=swap" rel="stylesheet">
+<style>body{font-family:'Noto Sans Bengali',system-ui,sans-serif;padding:30px;color:#2B2650}h1{font-size:22px;margin:0 0 4px;color:#5638E0}.m{color:#837FA3;font-size:13px;margin-bottom:18px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #ddd}th{background:#F3F1FB}td:first-child{font-weight:800;color:#6C4FF6}@media print{button{display:none}}</style></head>
+<body><h1>ফাংশন — ${esc(e.title)} — মেধাতালিকা</h1><div class="m">${esc([e.subject, e.topic].filter(Boolean).join(' — '))} · মোট ${bn(list.length)} জন · পূর্ণমান ${bn(full)}</div>
+<table><tr><th>ক্রম</th><th>নাম</th><th>নম্বর</th><th>শতাংশ</th><th></th></tr>${rows}</table><br>
+<button onclick="window.print()" style="padding:10px 18px;font-size:14px;cursor:pointer">PDF হিসেবে সেভ করুন (Print)</button></body></html>`);
+  w.document.close();
+}
 function editQ(id) { S.eq = S.qs.find(q => q.id === id); render(); window.scrollTo(0, document.body.scrollHeight / 3); }
 async function addQ() {
   const q_no = $('#qn').value.trim(), m = parseFloat($('#qm').value);
   if (!q_no || isNaN(m)) { S.msg = 'প্রশ্ন নং ও পূর্ণমান দিন।'; return render(); }
-  const row = { q_no, max_marks: m, scheme: $('#qs').value.trim() || null };
+  const row = { q_no, max_marks: m, topic: $('#qt').value.trim() || null, scheme: $('#qs').value.trim() || null };
   const { error } = S.eq ? await sb.from('written_questions').update(row).eq('id', S.eq.id) : await sb.from('written_questions').insert({ exam_id: S.texam.id, ...row });
   if (error) { S.msg = 'সমস্যা: ' + error.message; return render(); }
   await openExam(S.texam.id);
